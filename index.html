@@ -1084,7 +1084,7 @@
     try{
       const { data, error } = await sb.from('thong_bao').select('*').order('created_at', { ascending:false });
       if(error) throw error;
-      tbList = data || []; renderThongBao(); updateAppBadge();
+      tbList = data || []; renderThongBao();
     }catch(e){
       document.getElementById('hhList').innerHTML = '<p style="color:var(--ink-soft);font-size:.86rem;">Chưa tải được thông báo — kiểm tra bảng thong_bao trên Supabase.</p>';
     }
@@ -1153,43 +1153,50 @@
   try{
     sb.channel('thong_bao_realtime')
       .on('postgres_changes', { event:'INSERT', schema:'public', table:'thong_bao' }, (payload)=>{
-        loadThongBao(); showToast(`📣 Thông báo mới: ${payload.new.tieu_de}`); updateAppBadge();
+        loadThongBao(); showToast(`📣 Thông báo mới: ${payload.new.tieu_de}`);
       }).subscribe();
   }catch(e){ /* realtime không khả dụng, bỏ qua */ }
 
-  // ================= HUY HIỆU THÔNG BÁO TRÊN ICON APP =================
-  // Đăng ký service worker để web có thể "Thêm vào Màn hình chính" / "Cài đặt ứng dụng"
-  if('serviceWorker' in navigator){
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  // ================= PUSH NOTIFICATION THẬT (hiện số cả khi không mở app) =================
+  const VAPID_PUBLIC_KEY = 'BGVOYta6cUXKDyP_NYd7Q-WMvU-BevHmXR7LGYdkQnL_MRdSZH5eHB2d3uw3cz194q5xhAP8W8dcNY-XWlN36V0';
+
+  function urlBase64ToUint8Array(base64String){
+    const padding = '='.repeat((4 - base64String.length % 4) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = atob(base64);
+    return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
   }
-  const LAST_SEEN_TB_KEY = 'hcsh_last_seen_thongbao';
-  function getLastSeenTB(){
-    return localStorage.getItem(LAST_SEEN_TB_KEY) || '1970-01-01T00:00:00Z';
-  }
-  function setLastSeenTB(iso){
-    localStorage.setItem(LAST_SEEN_TB_KEY, iso);
-  }
-  function updateAppBadge(){
-    if(!('setAppBadge' in navigator)) return; // trình duyệt/điện thoại không hỗ trợ Badge API thì bỏ qua, không lỗi
-    const lastSeen = getLastSeenTB();
-    const unread = tbList.filter(t => t.created_at && t.created_at > lastSeen).length;
+
+  async function setupPushNotification(){
+    if(!('serviceWorker' in navigator) || !('PushManager' in window)) return; // trình duyệt không hỗ trợ, bỏ qua an toàn
     try{
-      if(unread > 0) navigator.setAppBadge(unread); else navigator.clearAppBadge();
-    }catch(e){ /* một số trình duyệt chặn, bỏ qua an toàn */ }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if(!sub){
+        const permission = await Notification.requestPermission();
+        if(permission !== 'granted') return; // người dùng từ chối, tôn trọng lựa chọn
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+      }
+      const j = sub.toJSON();
+      await sb.from('push_subscriptions').upsert({
+        endpoint: j.endpoint,
+        p256dh: j.keys.p256dh,
+        auth: j.keys.auth
+      }, { onConflict: 'endpoint' });
+    }catch(e){ console.warn('Không đăng ký được push:', e); }
   }
-  // Khi người dùng cuộn tới / mở mục "Thông báo" -> coi như đã xem, xoá huy hiệu
+  // Chỉ hỏi xin quyền khi người dùng thật sự mở mục Thông báo (đỡ làm phiền ngay khi vừa vào web)
   const thongBaoSection = document.getElementById('thong-bao');
   if(thongBaoSection && 'IntersectionObserver' in window){
-    const tbObserver = new IntersectionObserver((entries)=>{
+    const pushObserver = new IntersectionObserver((entries)=>{
       entries.forEach(entry=>{
-        if(entry.isIntersecting){
-          const newest = tbList.reduce((max,t)=> (t.created_at && t.created_at > max) ? t.created_at : max, getLastSeenTB());
-          setLastSeenTB(newest);
-          updateAppBadge();
-        }
+        if(entry.isIntersecting){ setupPushNotification(); pushObserver.disconnect(); }
       });
     }, { threshold: 0.3 });
-    tbObserver.observe(thongBaoSection);
+    pushObserver.observe(thongBaoSection);
   }
 
   // ================= KHỞI CHẠY =================
