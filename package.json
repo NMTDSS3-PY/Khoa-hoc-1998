@@ -1,8 +1,0 @@
-{
-  "name": "dongho-ma-push",
-  "private": true,
-  "dependencies": {
-    "web-push": "^3.6.7",
-    "@supabase/supabase-js": "^2.45.4"
-  }
-}
