@@ -1145,6 +1145,10 @@
       }else{
         const { error } = await sb.from('thong_bao').insert({ loai, tieu_de, nguoi_lien_quan, ngay: ngay||null, noi_dung });
         if(error) throw error; showToast('Đã đăng thông báo.');
+        // Gửi push thật tới các điện thoại đã đăng ký + cập nhật số huy hiệu trên icon app
+        sb.functions.invoke('send-push', {
+          body: { title: tieu_de, body: noi_dung || loaiLabel(loai), url: '/#thong-bao' }
+        }).catch(e => console.warn('Gửi push thất bại:', e));
       }
       closeTBModal(); await loadThongBao();
     }catch(e){ showToast('Lưu thất bại, kiểm tra lại bảng thong_bao.'); }
@@ -1169,7 +1173,7 @@
   }
 
   // ================= PUSH NOTIFICATION THẬT (hiện số cả khi không mở app) =================
-  const VAPID_PUBLIC_KEY = 'BGVOYta6cUXKDyP_NYd7Q-WMvU-BevHmXR7LGYdkQnL_MRdSZH5eHB2d3uw3cz194q5xhAP8W8dcNY-XWlN36V0';
+  const VAPID_PUBLIC_KEY = 'BP9sc660iDgljNZJPTnybOr-mNPhCyH_SPHie8_g8-Jq02TzmAjvgSr8lM5k9UH-g6XyUNYZY3a84ZSb1iojUsM';
 
   function urlBase64ToUint8Array(base64String){
     const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -1220,6 +1224,11 @@
       if(sub && btn){ btn.textContent = '✅ Đã bật thông báo cho điện thoại này'; btn.disabled = true; }
     }catch(e){}
   })();
+
+  // Khi mở lại app/trang, coi như đã xem thông báo -> xóa số huy hiệu đỏ trên icon
+  if('clearAppBadge' in navigator){
+    navigator.clearAppBadge().catch(()=>{});
+  }
 
   // ================= KHỞI CHẠY =================
   loadToVaThanhVien();
