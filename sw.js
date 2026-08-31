@@ -28,12 +28,27 @@ self.addEventListener('push', (event) => {
         badge: 'icon-192.png',
         data: { url: data.url || '/' }
       });
+
       // Hiện huy hiệu số đỏ trên icon app ngoài màn hình
-      if ('setAppBadge' in self.registration) {
-        try {
-          const count = (data.unreadCount != null) ? data.unreadCount : 1;
-          if (count > 0) await self.registration.setAppBadge(count);
-        } catch(e) {}
+      // Thử cả 2 chỗ mà API này có thể tồn tại, vì một số phiên bản Safari/iOS
+      // chỉ hỗ trợ đúng 1 trong 2 chỗ (self.registration hoặc self.navigator).
+      const count = (data.unreadCount != null) ? data.unreadCount : 1;
+      try {
+        if (count > 0) {
+          if (self.registration && 'setAppBadge' in self.registration) {
+            await self.registration.setAppBadge(count);
+          } else if (self.navigator && 'setAppBadge' in self.navigator) {
+            await self.navigator.setAppBadge(count);
+          }
+        } else {
+          if (self.registration && 'clearAppBadge' in self.registration) {
+            await self.registration.clearAppBadge();
+          } else if (self.navigator && 'clearAppBadge' in self.navigator) {
+            await self.navigator.clearAppBadge();
+          }
+        }
+      } catch (e) {
+        // Không throw ra ngoài — banner vẫn phải hiện được dù badge lỗi
       }
     })()
   );
