@@ -1087,16 +1087,40 @@
   let tbList = [];
   let tbEditId = null;
   function loaiLabel(l){ return l==='hieu' ? 'Việc hiếu' : l==='hi' ? 'Việc hỉ' : 'Thông báo chung'; }
+  function getLastSeenTB(){ return localStorage.getItem('tbLastSeen') || '1970-01-01T00:00:00Z'; }
+  function updateNavBadge(){
+    const lastSeen = new Date(getLastSeenTB()).getTime();
+    const unread = tbList.filter(t => new Date(t.created_at).getTime() > lastSeen).length;
+    const navBadge = document.getElementById('navTbCount');
+    if(navBadge){
+      if(unread > 0){ navBadge.textContent = unread; navBadge.style.display = 'inline-flex'; }
+      else{ navBadge.style.display = 'none'; }
+    }
+  }
+  function markTBSeen(){
+    localStorage.setItem('tbLastSeen', new Date().toISOString());
+    updateNavBadge();
+    // Báo cho server biết điện thoại này đã xem, để lần push sau tính đúng số chưa đọc trên icon
+    (async () => {
+      try{
+        if(!('serviceWorker' in navigator)) return;
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if(sub){
+          await sb.from('push_subscriptions').update({ last_seen_at: new Date().toISOString() }).eq('endpoint', sub.endpoint);
+        }
+      }catch(e){}
+    })();
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('a[href="#thong-bao"]').forEach(a => a.addEventListener('click', markTBSeen));
+  });
   async function loadThongBao(){
     try{
       const { data, error } = await sb.from('thong_bao').select('*').order('created_at', { ascending:false });
       if(error) throw error;
       tbList = data || []; renderThongBao();
-      const navBadge = document.getElementById('navTbCount');
-      if(navBadge){
-        if(tbList.length > 0){ navBadge.textContent = tbList.length; navBadge.style.display = 'inline-flex'; }
-        else{ navBadge.style.display = 'none'; }
-      }
+      updateNavBadge();
     }catch(e){
       document.getElementById('hhList').innerHTML = '<p style="color:var(--ink-soft);font-size:.86rem;">Chưa tải được thông báo — kiểm tra bảng thong_bao trên Supabase.</p>';
     }
