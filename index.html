@@ -1256,9 +1256,12 @@
   })();
 
   // Khi mở lại app/trang, coi như đã xem thông báo -> xóa số huy hiệu đỏ trên icon
-  if('clearAppBadge' in navigator){
-    navigator.clearAppBadge().catch(()=>{});
+  function clearIconBadge(){
+    if('clearAppBadge' in navigator){
+      navigator.clearAppBadge().catch(()=>{});
+    }
   }
+  clearIconBadge();
 
   // ================= KHỞI CHẠY =================
   loadToVaThanhVien();
@@ -1269,9 +1272,9 @@
 
   // Tự tải lại thông báo mỗi khi mở app lên (kể cả mở lại từ nền, không cần xóa-cài lại icon)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { loadThongBao(); }
+    if (document.visibilityState === 'visible') { loadThongBao(); clearIconBadge(); }
   });
-  window.addEventListener('pageshow', () => { loadThongBao(); });
+  window.addEventListener('pageshow', () => { loadThongBao(); clearIconBadge(); });
 </script>
 </body>
 </html>
