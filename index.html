@@ -1242,6 +1242,12 @@
   loadQuyHoi();
   loadGallery();
   loadThongBao();
+
+  // Tự tải lại thông báo mỗi khi mở app lên (kể cả mở lại từ nền, không cần xóa-cài lại icon)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { loadThongBao(); }
+  });
+  window.addEventListener('pageshow', () => { loadThongBao(); });
 </script>
 </body>
 </html>
